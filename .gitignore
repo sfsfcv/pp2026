@@ -3,3 +3,4 @@ data/output_*.txt
 data/*.npy
 build/
 .DS_Store
+*.tar.gz
