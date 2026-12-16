@@ -1,12 +1,19 @@
 #include <chrono>
-#include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <vector>
+
+double renderMandelbrot(int threads, float x0, float y0, float x1, float y1, int width,
+                        int height, int limit, bool cyclic, bool use_simd, int* pixels,
+                        double* worker_ms);
+
+#ifdef MANDELBROT_STANFORD_REFERENCE
+void mandelbrotSerial(float x0, float y0, float x1, float y1, int width, int height,
+                      int first, int rows, int limit, int* output);
+#endif
 
 namespace {
 
@@ -23,60 +30,23 @@ struct Bounds {
     float top;
 };
 
-int escape_time(float real, float imaginary) {
-    float x = real;
-    float y = imaginary;
-    for (int step = 0; step < iterations; ++step) {
-        const float xx = x * x;
-        const float yy = y * y;
-        if (xx + yy > 4.0f) return step;
-        y = imaginary + (2.0f * x) * y;
-        x = real + (xx - yy);
-    }
-    return iterations;
-}
-
-void render_rows(const Bounds& bounds, int first, int end, int stride,
-                 std::vector<std::uint16_t>& pixels) {
-    const float dx = (bounds.right - bounds.left) / width;
-    const float dy = (bounds.top - bounds.bottom) / height;
-    for (int row = first; row < end; row += stride) {
-        const float imaginary = bounds.bottom + row * dy;
-        for (int column = 0; column < width; ++column) {
-            const float real = bounds.left + column * dx;
-            pixels[row * width + column] = escape_time(real, imaginary);
-        }
-    }
-}
-
-double render(const Bounds& bounds, int threads, bool cyclic,
-              std::vector<std::uint16_t>& pixels, std::vector<double>& worker_ms) {
-    auto worker = [&](int id) {
+double render(const Bounds& bounds, int threads, const std::string& mode,
+              std::vector<int>& pixels, std::vector<double>& worker_ms) {
+#ifdef MANDELBROT_STANFORD_REFERENCE
+    if (mode == "serial") {
         const auto start = Clock::now();
-        const int first = cyclic ? id : id * height / threads;
-        const int end = cyclic ? height : (id + 1) * height / threads;
-        const int stride = cyclic ? threads : 1;
-        render_rows(bounds, first, end, stride, pixels);
-        worker_ms[id] = Milliseconds(Clock::now() - start).count();
-    };
-
-    std::vector<std::thread> workers;
-    workers.reserve(threads - 1);
-    const auto start = Clock::now();
-    try {
-        for (int id = 1; id < threads; ++id) {
-            workers.emplace_back(worker, id);
-        }
-    } catch (...) {
-        for (auto& thread : workers) thread.join();
-        throw;
+        mandelbrotSerial(bounds.left, bounds.bottom, bounds.right, bounds.top, width, height,
+                         0, height, iterations, pixels.data());
+        worker_ms[0] = Milliseconds(Clock::now() - start).count();
+        return worker_ms[0];
     }
-    worker(0);
-    for (auto& thread : workers) thread.join();
-    return Milliseconds(Clock::now() - start).count();
+#endif
+    return renderMandelbrot(threads, bounds.left, bounds.bottom, bounds.right, bounds.top, width,
+                            height, iterations, mode == "cyclic" || mode == "simd", mode == "simd",
+                            pixels.data(), worker_ms.data());
 }
 
-void write_pgm(const std::string& path, const std::vector<std::uint16_t>& pixels) {
+void write_pgm(const std::string& path, const std::vector<int>& pixels) {
     std::ofstream output(path, std::ios::binary);
     output << "P5\n" << width << ' ' << height << '\n' << iterations << '\n';
     std::vector<unsigned char> bytes;
@@ -101,7 +71,7 @@ int parse_int(const char* text) {
 
 int main(int argc, char** argv) {
     if (argc != 6) {
-        std::cerr << "mandelbrot VIEW serial|blocks|cyclic THREADS REPEATS IMAGE.pgm\n";
+        std::cerr << "mandelbrot VIEW serial|blocks|cyclic|simd THREADS REPEATS IMAGE.pgm\n";
         return 1;
     }
     try {
@@ -110,7 +80,7 @@ int main(int argc, char** argv) {
         const int threads = parse_int(argv[3]);
         const int repeats = parse_int(argv[4]);
         if ((view != 1 && view != 2) || threads < 1 || threads > height || repeats < 1
-            || (mode != "serial" && mode != "blocks" && mode != "cyclic")
+            || (mode != "serial" && mode != "blocks" && mode != "cyclic" && mode != "simd")
             || (mode == "serial" && threads != 1)) {
             throw std::invalid_argument("Некорректная конфигурация");
         }
@@ -121,12 +91,12 @@ int main(int argc, char** argv) {
                       bounds.bottom * scale + 0.30f, bounds.top * scale + 0.30f};
         }
 
-        std::vector<std::uint16_t> pixels(width * height);
+        std::vector<int> pixels(width * height);
         std::vector<double> worker_ms(threads);
-        render(bounds, threads, mode == "cyclic", pixels, worker_ms);
+        render(bounds, threads, mode, pixels, worker_ms);
         std::cout << std::setprecision(9) << "repeat,total_ms,worker,worker_ms\n";
         for (int repeat = 1; repeat <= repeats; ++repeat) {
-            const auto time = render(bounds, threads, mode == "cyclic", pixels, worker_ms);
+            const auto time = render(bounds, threads, mode, pixels, worker_ms);
             for (int id = 0; id < threads; ++id) {
                 std::cout << repeat << ',' << time << ',' << id << ',' << worker_ms[id] << '\n';
             }

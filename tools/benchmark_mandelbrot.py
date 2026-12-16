@@ -31,6 +31,7 @@ def main():
             configs = [("serial", 1)]
             configs += [("blocks", threads) for threads in COUNTS]
             configs += [("cyclic", threads) for threads in (*COUNTS, 16)]
+            configs += [("simd", threads) for threads in (1, *COUNTS, 16)]
             for mode, threads in configs:
                 process = subprocess.run(
                     [str(executable), str(view), mode, str(threads), str(args.repeats), str(image)],
@@ -67,10 +68,15 @@ def main():
         for mode, label, counts in (
             ("blocks", "Сплошные полосы", tuple(COUNTS)),
             ("cyclic", "Чередование строк", (*COUNTS, 16)),
+            ("simd", "Чередование строк и SIMD", (1, *COUNTS, 16)),
         ):
-            plotted_counts = (1, *counts)
-            speedups = [1] + [baseline / summary[view, mode, t] for t in counts]
+            plotted_counts = counts
+            speedups = [baseline / summary[view, mode, t] for t in counts]
+            if counts[0] != 1:
+                plotted_counts = (1, *counts)
+                speedups.insert(0, 1)
             axis.plot(plotted_counts, speedups, marker="o", label=label)
+        axis.axhline(7, color="gray", linewidth=1, linestyle="--")
         axis.set(title=f"Вид {view}", xlabel="Число потоков", ylabel="Ускорение")
         axis.set_xticks((1, *COUNTS, 16))
         axis.grid(alpha=0.25)

@@ -13,11 +13,16 @@ add_executable(matmul src/main.cpp)
 
 find_package(Threads REQUIRED)
 target_link_libraries(matmul PRIVATE Threads::Threads)
-add_executable(mandelbrot src/mandelbrot.cpp)
+add_executable(mandelbrot src/mandelbrot.cpp src/mandelbrotThread.cpp)
 target_link_libraries(mandelbrot PRIVATE Threads::Threads)
 target_compile_options(mandelbrot PRIVATE
     $<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-ffp-contract=off>
 )
+set(MANDELBROT_STANFORD_SOURCE "" CACHE FILEPATH "Path to Stanford's mandelbrotSerial.cpp")
+if(MANDELBROT_STANFORD_SOURCE)
+    target_sources(mandelbrot PRIVATE "${MANDELBROT_STANFORD_SOURCE}")
+    target_compile_definitions(mandelbrot PRIVATE MANDELBROT_STANFORD_REFERENCE)
+endif()
 
 if(APPLE)
     execute_process(
