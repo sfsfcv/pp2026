@@ -29,3 +29,13 @@ endif()
 
 find_package(OpenMP REQUIRED)
 target_link_libraries(matmul PRIVATE OpenMP::OpenMP_CXX)
+
+option(BUILD_CUDA "Build the CUDA matrix multiplication executable" OFF)
+if(BUILD_CUDA)
+    enable_language(CUDA)
+    add_executable(matmul_cuda src/main_cuda.cu)
+    set_target_properties(matmul_cuda PROPERTIES
+        CUDA_STANDARD 17
+        CUDA_STANDARD_REQUIRED YES
+    )
+endif()

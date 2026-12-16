@@ -6,12 +6,15 @@
 - [Лабораторная работа 2](report/lab2/README.md) — параллельная версия на OpenMP.
 - [Лабораторная работа 3](report/lab3/README.md) — параллельная версия на MPI (суперкомпьютер «Сергей Королёв»).
 
+- [Лабораторная работа 4](report/lab4/README.md) — умножение матриц на CUDA.
+
 ## Структура репозитория
 
 - `src/main.cpp` — последовательная версия, `std::thread` и OpenMP
 - `src/main_mpi.cpp` — версия на MPI
+- `src/main_cuda.cu` — версия на CUDA
 - `tools/` — генерация данных, верификация, агрегация, графики, скрипты запуска на кластере
 - `data/` — входные данные (не хранятся в git) и `results.csv`
 - `results/` — результаты запусков MPI на кластере
-- `report/lab1/`, `report/lab2/`, `report/lab3/` — отчёты и графики
+- `report/lab1/`, `report/lab2/`, `report/lab3/`, `report/lab4/` — отчёты и графики
 - `CMakeLists.txt`
