@@ -13,6 +13,11 @@ add_executable(matmul src/main.cpp)
 
 find_package(Threads REQUIRED)
 target_link_libraries(matmul PRIVATE Threads::Threads)
+add_executable(mandelbrot src/mandelbrot.cpp)
+target_link_libraries(mandelbrot PRIVATE Threads::Threads)
+target_compile_options(mandelbrot PRIVATE
+    $<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-ffp-contract=off>
+)
 
 if(APPLE)
     execute_process(
